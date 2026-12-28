@@ -86,10 +86,6 @@
         <span class="font-mono-tech text-[9px] tracking-[0.4em] text-zinc-400 mt-0.5 animate-pulse">SYSTEM STANDBY</span>
     </div>
 
-    <div id="cursor-mode-badge" class="hidden fixed right-8 bottom-48 text-[10px] font-mono-tech px-2.5 py-1 rounded-full bg-zinc-950/85 border border-amber-400/50 text-amber-300 z-30 pointer-events-none">
-        F5 CURSOR • DRAG • KLIK KANAN
-    </div>
-
     <!-- HUD Hologram Utama (Default Kanan Bawah) -->
     <div id="holo-stage" class="holo-stage flex items-center justify-center rounded-2xl" style="--tx:0px;--ty:0px;--sc:1;transform:translate(0px,0px) scale(1);">
         <!-- 1. Minimal Split -->
@@ -376,10 +372,6 @@
 
         function setCursorMode(enabled) {
             raceState.cursorMode = Boolean(enabled);
-            const badge = document.getElementById('cursor-mode-badge');
-            if (badge) badge.classList.toggle('hidden', !raceState.cursorMode);
-            hudStage.classList.toggle('ring-1', raceState.cursorMode);
-            hudStage.classList.toggle('ring-amber-400/50', raceState.cursorMode);
             if (!raceState.cursorMode) closePopout();
         }
 
