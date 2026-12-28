@@ -253,6 +253,8 @@
     <script>
         const STORAGE_KEY = 'fivem_holo_speedo_cfg_v1';
         const raceState = { cursorMode: false, inVehicle: false, engineOn: false };
+        const hudStage = document.getElementById('holo-stage');
+        const popoutEl = document.getElementById('popout-record');
 
         let speed = 0, rpm = 0, gear = 'N';
         let fuel = 100, engineHealth = 100, odo = 0;
@@ -264,17 +266,72 @@
         let dragStartX = 0, dragStartY = 0, startX = 0, startY = 0;
         let introFadeTimer = null, introDoneTimer = null, outroTimer = null;
 
-        const hudStage = document.getElementById('holo-stage');
-        const popoutEl = document.getElementById('popout-record');
+        // ===== WEB AUDIO ENGINE (Intro D, Outro D, Seatbelt C) =====
+        let sfxCtx = null;
+        let beltLoopTimer = null;
+        const SFX_VOL = 0.4;
 
-        // Segmen RPM Opsi 2
-        const segContainer = document.getElementById('opt2-rpm-segs');
-        if (segContainer) {
-            for (let i = 0; i < 16; i++) {
-                const seg = document.createElement('div');
-                seg.className = 'opt2-seg flex-1 h-2 rounded-sm transition-all duration-75';
-                seg.style.backgroundColor = 'rgba(255,255,255,0.14)';
-                segContainer.appendChild(seg);
+        function getSfxCtx() {
+            if (!sfxCtx) sfxCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (sfxCtx.state === 'suspended') sfxCtx.resume();
+            return sfxCtx;
+        }
+
+        ['pointerdown', 'keydown', 'touchstart'].forEach(evt => {
+            window.addEventListener(evt, () => {
+                if (sfxCtx && sfxCtx.state === 'suspended') sfxCtx.resume();
+            }, { passive: true });
+        });
+
+        function sfxTone(freq, startOffset, duration, type = 'sine', endFreq = null, gainScale = 1) {
+            try {
+                const ac = getSfxCtx();
+                const now = ac.currentTime + startOffset;
+                const osc = ac.createOscillator();
+                const gain = ac.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+
+                const v = SFX_VOL * gainScale;
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(v, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(ac.destination);
+                osc.start(now);
+                osc.stop(now + duration + 0.02);
+            } catch (e) {}
+        }
+
+        // Intro Opsi D: Luxury Cabin
+        function playIntroSound() {
+            sfxTone(440, 0, 0.55, 'sine', null, 0.35);
+            sfxTone(554.37, 0.12, 0.55, 'sine', null, 0.3);
+            sfxTone(659.25, 0.24, 0.65, 'sine', null, 0.35);
+        }
+
+        // Outro Opsi D: Luxury Farewell
+        function playOutroSound() {
+            sfxTone(659.25, 0, 0.3, 'sine', null, 0.35);
+            sfxTone(554.37, 0.15, 0.3, 'sine', null, 0.32);
+            sfxTone(440, 0.3, 0.5, 'sine', null, 0.38);
+        }
+
+        // Seatbelt Opsi C: JDM Warning Chime (Loop)
+        function playBeltChimeOnce() {
+            sfxTone(1568, 0, 0.16, 'sine', null, 0.38);
+        }
+
+        function updateSeatbeltAlarm() {
+            const shouldWarn = raceState.inVehicle && raceState.engineOn && !seatbelt;
+            if (shouldWarn && !beltLoopTimer) {
+                playBeltChimeOnce();
+                beltLoopTimer = setInterval(playBeltChimeOnce, 750);
+            } else if (!shouldWarn && beltLoopTimer) {
+                clearInterval(beltLoopTimer);
+                beltLoopTimer = null;
             }
         }
 
@@ -317,6 +374,8 @@
 
         function playIntro(withSweep = true) {
             clearEngineTimers();
+            playIntroSound();
+            updateSeatbeltAlarm();
             const offInd = document.getElementById('off-indicator');
             const introInd = document.getElementById('intro-indicator');
             if (offInd) offInd.classList.add('hidden');
@@ -352,6 +411,8 @@
 
         function playOutro() {
             clearEngineTimers();
+            playOutroSound();
+            updateSeatbeltAlarm();
             const introInd = document.getElementById('intro-indicator');
             const offInd = document.getElementById('off-indicator');
             if (introInd) {
@@ -630,10 +691,10 @@
                 rpm = Math.min(1, Math.max(0, rpm));
             }
             if (d.gear !== undefined && d.gear !== null) gear = String(d.gear);
-            if (typeof d.fuel === 'number') fuel = Math.min(100, Math.max(0, d.fuel));
-            if (typeof d.engineHealth === 'number') engineHealth = Math.min(100, Math.max(0, d.engineHealth));
-            if (typeof d.odo === 'number') odo = Math.max(0, d.odo);
-            if (typeof d.seatbelt === 'boolean') seatbelt = d.seatbelt;
+            if (typeof d.seatbelt === 'boolean') {
+                seatbelt = d.seatbelt;
+                updateSeatbeltAlarm();
+            }
             if (typeof d.lightsOn === 'boolean') lightsOn = d.lightsOn;
             if (d.unit === 'KPH' || d.unit === 'MPH') setUnit(d.unit, false);
         });
@@ -706,6 +767,7 @@
 
         window.setSeatbelts = function(on) {
             seatbelt = toBool(on);
+            updateSeatbeltAlarm();
         };
 
         window.setSpeedMode = function(mode) {
@@ -724,12 +786,14 @@
             if (!show) {
                 clearEngineTimers();
                 isBooting = false;
+                updateSeatbeltAlarm();
                 hudStage.classList.add('hidden', 'engine-off');
                 document.getElementById('off-indicator').classList.add('hidden');
                 document.getElementById('intro-indicator').classList.add('hidden');
                 closePopout();
             } else {
                 hudStage.classList.remove('hidden');
+                updateSeatbeltAlarm();
             }
         };
 
