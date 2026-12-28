@@ -582,12 +582,29 @@
 
         // Listener NUI FiveM (SendNUIMessage)
         window.addEventListener('message', (event) => {
-            const d = event.data;
-            if (!d || typeof d !== 'object') return;
+            const raw = event.data;
+            if (!raw || typeof raw !== 'object') return;
+            const d = (raw.data && typeof raw.data === 'object') ? raw.data : raw;
 
-            if (typeof d.inVehicle === 'boolean') {
-                raceState.inVehicle = d.inVehicle;
-                if (!d.inVehicle) {
+            // Saat ada data kecepatan asli masuk, hentikan sweep intro agar angka langsung mengikuti mobil
+            const incomingSpeed =
+                typeof d.speed === 'number' ? d.speed :
+                typeof d.kmh === 'number' ? d.kmh :
+                typeof d.mph === 'number' ? (d.mph / 0.621371) :
+                typeof d.vehicleSpeed === 'number' ? d.vehicleSpeed :
+                typeof d.speedKmh === 'number' ? d.speedKmh :
+                (typeof d.speed === 'string' && !isNaN(parseFloat(d.speed))) ? parseFloat(d.speed) :
+                null;
+
+            if (incomingSpeed !== null) {
+                isBooting = false;
+                speed = Math.max(0, incomingSpeed);
+            }
+
+            if (typeof d.inVehicle === 'boolean' || typeof d.show === 'boolean' || typeof d.visible === 'boolean') {
+                const isInVeh = typeof d.inVehicle === 'boolean' ? d.inVehicle : (typeof d.show === 'boolean' ? d.show : d.visible);
+                raceState.inVehicle = isInVeh;
+                if (!isInVeh) {
                     clearEngineTimers();
                     raceState.engineOn = false;
                     isBooting = false;
@@ -600,8 +617,9 @@
                 hudStage.classList.remove('hidden');
             }
 
-            if (typeof d.engineOn === 'boolean' && d.engineOn !== raceState.engineOn) {
-                raceState.engineOn = d.engineOn;
+            const engFlag = typeof d.engineOn === 'boolean' ? d.engineOn : (typeof d.engine === 'boolean' ? d.engine : null);
+            if (engFlag !== null && engFlag !== raceState.engineOn) {
+                raceState.engineOn = engFlag;
                 if (raceState.engineOn) playIntro(true);
                 else playOutro();
             }
@@ -614,15 +632,123 @@
                 triggerDamage();
             }
 
-            if (typeof d.speed === 'number') speed = Math.max(0, d.speed);
-            if (typeof d.rpm === 'number') rpm = Math.min(1, Math.max(0, d.rpm));
-            if (typeof d.gear === 'string') gear = d.gear;
+            if (typeof d.rpm === 'number') {
+                // Normalisasi jika server mengirim RPM dalam skala 0..100 atau 0..10000
+                rpm = d.rpm > 1.5 ? (d.rpm > 100 ? d.rpm / 10000 : d.rpm / 100) : d.rpm;
+                rpm = Math.min(1, Math.max(0, rpm));
+            }
+            if (d.gear !== undefined && d.gear !== null) gear = String(d.gear);
             if (typeof d.fuel === 'number') fuel = Math.min(100, Math.max(0, d.fuel));
             if (typeof d.engineHealth === 'number') engineHealth = Math.min(100, Math.max(0, d.engineHealth));
             if (typeof d.odo === 'number') odo = Math.max(0, d.odo);
             if (typeof d.seatbelt === 'boolean') seatbelt = d.seatbelt;
             if (typeof d.lightsOn === 'boolean') lightsOn = d.lightsOn;
             if (d.unit === 'KPH' || d.unit === 'MPH') setUnit(d.unit, false);
+        });
+
+        // Kompatibilitas API Global Server FiveM (setSpeed m/s, setRPM, setEngine, dll.)
+        function toBool(v) {
+            if (typeof v === 'string') {
+                const t = v.trim().toLowerCase();
+                return !(t === '' || t === 'false' || t === '0' || t === 'off' || t === 'null' || t === 'undefined');
+            }
+            return !!v;
+        }
+
+        const API_NAMES = ['setEngine', 'setSpeed', 'setRPM', 'setFuel', 'setHealth', 'setGear',
+            'setHeadlights', 'setLeftIndicator', 'setRightIndicator', 'setSeatbelts',
+            'setSpeedMode', 'setOdometer', 'setVisible'];
+
+        let rawSpeedMs = 0;
+        let lastHealthNorm = 1;
+        let healthInitialized = false;
+
+        window.setEngine = function(on) {
+            const next = toBool(on);
+            if (next !== raceState.engineOn) {
+                raceState.engineOn = next;
+                if (raceState.engineOn) playIntro(true);
+                else playOutro();
+            }
+        };
+
+        window.setSpeed = function(ms) {
+            isBooting = false;
+            rawSpeedMs = Math.abs(Number(ms) || 0);
+            speed = rawSpeedMs * 3.6; // Konversi m/s ke KPH internal
+        };
+
+        window.setRPM = function(val) {
+            const n = Number(val) || 0;
+            rpm = Math.min(1, Math.max(0, n > 1.5 ? n / 9000 : n));
+        };
+
+        window.setFuel = function(val) {
+            const n = Number(val) || 0;
+            fuel = Math.min(100, Math.max(0, n <= 1.01 ? n * 100 : n));
+        };
+
+        window.setHealth = function(val) {
+            const n = Number(val) || 0;
+            const norm = n <= 1.01 ? n : n / 100;
+            if (healthInitialized && norm < lastHealthNorm - 0.015) {
+                triggerDamage();
+            }
+            healthInitialized = true;
+            lastHealthNorm = norm;
+            engineHealth = Math.min(100, Math.max(0, norm * 100));
+        };
+
+        window.setGear = function(g) {
+            const num = Math.floor(Number(g) || 0);
+            if (num > 0) gear = String(num);
+            else gear = rawSpeedMs >= 0.6 ? 'R' : 'N';
+        };
+
+        window.setHeadlights = function(level) {
+            lightsOn = Number(level) > 0;
+        };
+
+        window.setLeftIndicator = function() {};
+        window.setRightIndicator = function() {};
+
+        window.setSeatbelts = function(on) {
+            seatbelt = toBool(on);
+        };
+
+        window.setSpeedMode = function(mode) {
+            const m = Number(mode);
+            if (m === 0) setUnit('KPH', false);
+            else if (m === 1) setUnit('MPH', false);
+        };
+
+        window.setOdometer = function(distance) {
+            odo = Math.max(0, Number(distance) || 0);
+        };
+
+        window.setVisible = function(visible) {
+            const show = toBool(visible);
+            raceState.inVehicle = show;
+            if (!show) {
+                clearEngineTimers();
+                isBooting = false;
+                hudStage.classList.add('hidden', 'engine-off');
+                document.getElementById('off-indicator').classList.add('hidden');
+                document.getElementById('intro-indicator').classList.add('hidden');
+                closePopout();
+            } else {
+                hudStage.classList.remove('hidden');
+            }
+        };
+
+        // Tangkap juga jika server mengirim { action: 'setSpeed', value: ... } lewat postMessage
+        window.addEventListener('message', (ev) => {
+            const d = ev.data;
+            if (!d || typeof d !== 'object') return;
+            const name = d.action || d.type || d.fn || d.name;
+            if (!API_NAMES.includes(name) || typeof window[name] !== 'function') return;
+            const args = Array.isArray(d.args) ? d.args : [d.value !== undefined ? d.value : (d.state !== undefined ? d.state : d.data)];
+            window[name].apply(window, args);
         });
 
         window.addEventListener('keydown', (e) => {
