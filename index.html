@@ -93,12 +93,19 @@
         <span id="intro-sub" class="font-mono-tech text-[10px] tracking-[0.45em] text-cyan-400 mt-0.5">DRIVE SAFE</span>
     </div>
 
+    <!-- Banner Goodbye (tampil sementara saat mesin baru dimatikan) -->
+    <div id="outro-indicator" class="hidden fixed right-8 bottom-36 flex flex-col items-end pointer-events-none z-10">
+        <span id="outro-title" class="font-cyber text-lg font-black tracking-[0.32em] text-amber-300" style="text-shadow: 0 0 18px rgba(251,191,36,0.7), 0 0 32px rgba(251,146,60,0.35);">GOODBYE</span>
+        <span id="outro-sub" class="font-mono-tech text-[10px] tracking-[0.45em] text-amber-400/80 mt-0.5">SEE YOU NEXT RIDE</span>
+    </div>
+
+    <!-- Tampilan Mesin Mati / Standby (menetap setelah Goodbye selesai) -->
     <div id="off-indicator" class="hidden fixed right-8 bottom-24 flex flex-col items-end pointer-events-none z-10">
         <div class="flex items-center gap-2 mb-0.5">
             <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-            <span id="outro-title" class="font-cyber text-base font-bold tracking-[0.35em] text-rose-500" style="text-shadow: 0 0 16px rgba(244,63,94,0.6);">ENGINE OFF</span>
+            <span class="font-cyber text-base font-bold tracking-[0.35em] text-rose-500" style="text-shadow: 0 0 16px rgba(244,63,94,0.6);">ENGINE OFF</span>
         </div>
-        <span id="outro-sub" class="font-mono-tech text-[9px] tracking-[0.4em] text-zinc-400 mt-0.5 animate-pulse">SYSTEM STANDBY</span>
+        <span class="font-mono-tech text-[9px] tracking-[0.4em] text-zinc-400 mt-0.5 animate-pulse">SYSTEM STANDBY</span>
         <div class="h-[1px] w-40 bg-gradient-to-l from-rose-500/70 to-transparent mt-1.5"></div>
     </div>
 
@@ -291,7 +298,7 @@
         let holoScale = 1, holoX = 0, holoY = 0;
         let isDragging = false, dragMoved = false;
         let dragStartX = 0, dragStartY = 0, startX = 0, startY = 0;
-        let introFadeTimer = null, introDoneTimer = null, outroTimer = null;
+        let introFadeTimer = null, introDoneTimer = null, outroTimer = null, outroFadeTimer = null, outroDoneTimer = null;
 
         // ===== WEB AUDIO ENGINE (Intro D, Outro D, Seatbelt C) =====
         let sfxCtx = null;
@@ -386,12 +393,12 @@
                 if (introTitle) introTitle.innerText = `WELCOME, ${clean}`;
                 if (introSub) introSub.innerText = 'SYSTEM ONLINE • DRIVE SAFE';
                 if (outroTitle) outroTitle.innerText = `GOODBYE, ${clean}`;
-                if (outroSub) outroSub.innerText = 'ENGINE OFF • SYSTEM STANDBY';
+                if (outroSub) outroSub.innerText = 'SEE YOU NEXT RIDE';
             } else {
                 if (introTitle) introTitle.innerText = 'SYSTEM ONLINE';
                 if (introSub) introSub.innerText = 'DRIVE SAFE';
-                if (outroTitle) outroTitle.innerText = 'ENGINE OFF';
-                if (outroSub) outroSub.innerText = 'SYSTEM STANDBY';
+                if (outroTitle) outroTitle.innerText = 'GOODBYE';
+                if (outroSub) outroSub.innerText = 'SEE YOU NEXT RIDE';
             }
         }
 
@@ -438,6 +445,8 @@
             if (introFadeTimer) { clearTimeout(introFadeTimer); introFadeTimer = null; }
             if (introDoneTimer) { clearTimeout(introDoneTimer); introDoneTimer = null; }
             if (outroTimer) { clearTimeout(outroTimer); outroTimer = null; }
+            if (outroFadeTimer) { clearTimeout(outroFadeTimer); outroFadeTimer = null; }
+            if (outroDoneTimer) { clearTimeout(outroDoneTimer); outroDoneTimer = null; }
         }
 
         function playIntro(withSweep = true) {
@@ -446,9 +455,14 @@
             updateSeatbeltAlarm();
             const offInd = document.getElementById('off-indicator');
             const introInd = document.getElementById('intro-indicator');
+            const outroInd = document.getElementById('outro-indicator');
             if (offInd) {
                 offInd.classList.remove('banner-in', 'banner-out');
                 offInd.classList.add('hidden');
+            }
+            if (outroInd) {
+                outroInd.classList.remove('banner-in', 'banner-out');
+                outroInd.classList.add('hidden');
             }
             hudStage.classList.remove('hidden');
 
@@ -488,25 +502,52 @@
             playOutroSound();
             updateSeatbeltAlarm();
             const introInd = document.getElementById('intro-indicator');
+            const outroInd = document.getElementById('outro-indicator');
             const offInd = document.getElementById('off-indicator');
             if (introInd) {
                 introInd.classList.remove('banner-in', 'banner-out');
                 introInd.classList.add('hidden');
             }
+            if (offInd) {
+                offInd.classList.remove('banner-in', 'banner-out');
+                offInd.classList.add('hidden');
+            }
             isBooting = false;
             hudStage.classList.remove('intro-anim', 'outro-anim');
             void hudStage.offsetWidth;
             hudStage.classList.add('outro-anim');
+
+            // Tampilkan banner Goodbye lebih dulu
+            if (outroInd) {
+                outroInd.classList.remove('hidden', 'banner-out');
+                void outroInd.offsetWidth;
+                outroInd.classList.add('banner-in');
+            }
+
             outroTimer = setTimeout(() => {
                 if (!raceState.engineOn && raceState.inVehicle) {
                     hudStage.classList.add('engine-off');
-                    if (offInd) {
+                }
+            }, 620);
+
+            // Setelah Goodbye tampil sebentar, ganti ke tampilan standby ENGINE OFF
+            outroFadeTimer = setTimeout(() => {
+                if (outroInd) {
+                    outroInd.classList.remove('banner-in');
+                    outroInd.classList.add('banner-out');
+                }
+                outroDoneTimer = setTimeout(() => {
+                    if (outroInd) {
+                        outroInd.classList.add('hidden');
+                        outroInd.classList.remove('banner-out');
+                    }
+                    if (!raceState.engineOn && raceState.inVehicle && offInd) {
                         offInd.classList.remove('hidden', 'banner-out');
                         void offInd.offsetWidth;
                         offInd.classList.add('banner-in');
                     }
-                }
-            }, 620);
+                }, 400);
+            }, 1300);
         }
 
         function setCursorMode(enabled) {
@@ -742,6 +783,7 @@
                     hudStage.classList.add('hidden', 'engine-off');
                     document.getElementById('off-indicator').classList.add('hidden');
                     document.getElementById('intro-indicator').classList.add('hidden');
+                    document.getElementById('outro-indicator').classList.add('hidden');
                     closePopout();
                     return;
                 }
@@ -868,6 +910,7 @@
                 hudStage.classList.add('hidden', 'engine-off');
                 document.getElementById('off-indicator').classList.add('hidden');
                 document.getElementById('intro-indicator').classList.add('hidden');
+                document.getElementById('outro-indicator').classList.add('hidden');
                 closePopout();
             } else {
                 hudStage.classList.remove('hidden');
