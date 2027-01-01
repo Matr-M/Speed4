@@ -873,7 +873,7 @@
                     body: JSON.stringify({})
                 }).catch(() => {});
             }
-            if (e.key === 'F5' || e.key.toLowerCase() === 'm') {
+            if (e.key === 'F5') {
                 e.preventDefault();
                 setCursorMode(!raceState.cursorMode);
             }
