@@ -54,6 +54,18 @@
         }
         .holo-stage.damage-shake { animation: holoDamageShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
 
+        /* Animasi Banner Welcome & Goodbye */
+        @keyframes bannerSlideIn {
+            0% { opacity: 0; transform: translateY(14px) scale(0.95); filter: blur(6px); }
+            100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        }
+        @keyframes bannerSlideOut {
+            0% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+            100% { opacity: 0; transform: translateY(-10px) scale(0.97); filter: blur(6px); }
+        }
+        .banner-in { animation: bannerSlideIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .banner-out { animation: bannerSlideOut 0.4s ease forwards; }
+
         /* Audio-only YouTube Dock (di luar Pop-Out agar tetap hidup saat menu ditutup) */
         .shared-youtube-dock {
             position: fixed;
@@ -76,19 +88,18 @@
 <body class="w-screen h-screen bg-transparent overflow-hidden">
 
     <!-- Status Banner NUI -->
-    <div id="intro-indicator" class="hidden fixed right-8 bottom-36 flex flex-col items-end pointer-events-none z-10 transition-opacity duration-500">
+    <div id="intro-indicator" class="hidden fixed right-8 bottom-36 flex flex-col items-end pointer-events-none z-10">
         <span id="intro-title" class="font-cyber text-lg font-black tracking-[0.32em] text-white" style="text-shadow: 0 0 18px rgba(255,255,255,0.8), 0 0 36px rgba(34,211,238,0.45);">SYSTEM ONLINE</span>
         <span id="intro-sub" class="font-mono-tech text-[10px] tracking-[0.45em] text-cyan-400 mt-0.5">DRIVE SAFE</span>
     </div>
 
     <div id="off-indicator" class="hidden fixed right-8 bottom-24 flex flex-col items-end pointer-events-none z-10">
-        <span id="outro-title" class="font-cyber text-base font-bold tracking-[0.35em] text-rose-500" style="text-shadow: 0 0 16px rgba(244,63,94,0.6);">ENGINE OFF</span>
+        <div class="flex items-center gap-2 mb-0.5">
+            <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+            <span id="outro-title" class="font-cyber text-base font-bold tracking-[0.35em] text-rose-500" style="text-shadow: 0 0 16px rgba(244,63,94,0.6);">ENGINE OFF</span>
+        </div>
         <span id="outro-sub" class="font-mono-tech text-[9px] tracking-[0.4em] text-zinc-400 mt-0.5 animate-pulse">SYSTEM STANDBY</span>
-    </div>
-
-    <div id="off-indicator" class="hidden fixed right-8 bottom-24 flex flex-col items-end pointer-events-none z-10">
-        <span class="font-cyber text-base font-bold tracking-[0.35em] text-rose-500" style="text-shadow: 0 0 16px rgba(244,63,94,0.6);">ENGINE OFF</span>
-        <span class="font-mono-tech text-[9px] tracking-[0.4em] text-zinc-400 mt-0.5 animate-pulse">SYSTEM STANDBY</span>
+        <div class="h-[1px] w-40 bg-gradient-to-l from-rose-500/70 to-transparent mt-1.5"></div>
     </div>
 
     <!-- HUD Hologram Utama (Default Kanan Bawah) -->
@@ -435,7 +446,10 @@
             updateSeatbeltAlarm();
             const offInd = document.getElementById('off-indicator');
             const introInd = document.getElementById('intro-indicator');
-            if (offInd) offInd.classList.add('hidden');
+            if (offInd) {
+                offInd.classList.remove('banner-in', 'banner-out');
+                offInd.classList.add('hidden');
+            }
             hudStage.classList.remove('hidden');
 
             if (withSweep) {
@@ -444,20 +458,23 @@
                 hudStage.classList.add('engine-off');
 
                 if (introInd) {
-                    introInd.classList.remove('hidden');
-                    introInd.style.opacity = '1';
+                    introInd.classList.remove('hidden', 'banner-out');
+                    void introInd.offsetWidth;
+                    introInd.classList.add('banner-in');
                     introFadeTimer = setTimeout(() => {
-                        introInd.style.opacity = '0';
+                        introInd.classList.remove('banner-in');
+                        introInd.classList.add('banner-out');
                         introDoneTimer = setTimeout(() => {
                             introInd.classList.add('hidden');
+                            introInd.classList.remove('banner-out');
                             if (!raceState.engineOn) return;
                             hudStage.classList.remove('engine-off', 'outro-anim', 'intro-anim');
                             void hudStage.offsetWidth;
                             hudStage.classList.add('intro-anim');
                             isBooting = true;
                             bootStart = performance.now();
-                        }, 300);
-                    }, 700);
+                        }, 400);
+                    }, 1100);
                 }
             } else {
                 hudStage.classList.remove('engine-off', 'outro-anim', 'intro-anim');
@@ -473,7 +490,7 @@
             const introInd = document.getElementById('intro-indicator');
             const offInd = document.getElementById('off-indicator');
             if (introInd) {
-                introInd.style.opacity = '0';
+                introInd.classList.remove('banner-in', 'banner-out');
                 introInd.classList.add('hidden');
             }
             isBooting = false;
@@ -483,7 +500,11 @@
             outroTimer = setTimeout(() => {
                 if (!raceState.engineOn && raceState.inVehicle) {
                     hudStage.classList.add('engine-off');
-                    if (offInd) offInd.classList.remove('hidden');
+                    if (offInd) {
+                        offInd.classList.remove('hidden', 'banner-out');
+                        void offInd.offsetWidth;
+                        offInd.classList.add('banner-in');
+                    }
                 }
             }, 620);
         }
