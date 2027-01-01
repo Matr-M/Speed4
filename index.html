@@ -77,8 +77,13 @@
 
     <!-- Status Banner NUI -->
     <div id="intro-indicator" class="hidden fixed right-8 bottom-36 flex flex-col items-end pointer-events-none z-10 transition-opacity duration-500">
-        <span class="font-cyber text-lg font-black tracking-[0.32em] text-white" style="text-shadow: 0 0 18px rgba(255,255,255,0.8), 0 0 36px rgba(34,211,238,0.45);">SYSTEM ONLINE</span>
-        <span class="font-mono-tech text-[10px] tracking-[0.45em] text-cyan-400 mt-0.5">DRIVE SAFE</span>
+        <span id="intro-title" class="font-cyber text-lg font-black tracking-[0.32em] text-white" style="text-shadow: 0 0 18px rgba(255,255,255,0.8), 0 0 36px rgba(34,211,238,0.45);">SYSTEM ONLINE</span>
+        <span id="intro-sub" class="font-mono-tech text-[10px] tracking-[0.45em] text-cyan-400 mt-0.5">DRIVE SAFE</span>
+    </div>
+
+    <div id="off-indicator" class="hidden fixed right-8 bottom-24 flex flex-col items-end pointer-events-none z-10">
+        <span id="outro-title" class="font-cyber text-base font-bold tracking-[0.35em] text-rose-500" style="text-shadow: 0 0 16px rgba(244,63,94,0.6);">ENGINE OFF</span>
+        <span id="outro-sub" class="font-mono-tech text-[9px] tracking-[0.4em] text-zinc-400 mt-0.5 animate-pulse">SYSTEM STANDBY</span>
     </div>
 
     <div id="off-indicator" class="hidden fixed right-8 bottom-24 flex flex-col items-end pointer-events-none z-10">
@@ -234,6 +239,16 @@
 
         <div class="mt-2.5 pt-2 border-t border-zinc-800 flex flex-col gap-2">
             <div class="flex items-center justify-between">
+                <span class="text-[10px] font-cyber font-bold tracking-widest text-cyan-400">OWNER NAME</span>
+                <button onclick="resetUserName()" class="text-[9px] font-mono-tech text-zinc-400 hover:text-rose-400">Hapus</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <input id="user-name-input" type="text" maxlength="20" placeholder="Masukkan owner name..." oninput="setUserName(this.value)" class="flex-1 min-w-0 px-2 py-1 rounded-md bg-zinc-900 border border-zinc-700 text-[10px] text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400">
+            </div>
+        </div>
+
+        <div class="mt-2.5 pt-2 border-t border-zinc-800 flex flex-col gap-2">
+            <div class="flex items-center justify-between">
                 <span class="text-[10px] font-cyber font-bold tracking-widest text-rose-400">YOUTUBE AUDIO</span>
                 <button onclick="stopYouTube()" class="text-[9px] font-mono-tech text-zinc-400 hover:text-rose-400">Stop</button>
             </div>
@@ -261,6 +276,7 @@
         let seatbelt = true, lightsOn = false;
         let isBooting = false, bootStart = 0;
         let popoutOpen = false, speedUnit = 'KPH', currentOpt = 1;
+        let userName = '';
         let holoScale = 1, holoX = 0, holoY = 0;
         let isDragging = false, dragMoved = false;
         let dragStartX = 0, dragStartY = 0, startX = 0, startY = 0;
@@ -340,11 +356,46 @@
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({
                     opt: currentOpt,
                     unit: speedUnit,
+                    userName: userName,
                     scale: holoScale,
                     x: holoX,
                     y: holoY
                 }));
             } catch (e) {}
+        }
+
+        function updateGreetingText() {
+            const introTitle = document.getElementById('intro-title');
+            const introSub = document.getElementById('intro-sub');
+            const outroTitle = document.getElementById('outro-title');
+            const outroSub = document.getElementById('outro-sub');
+            const clean = (userName || '').trim().toUpperCase();
+
+            if (clean) {
+                if (introTitle) introTitle.innerText = `WELCOME, ${clean}`;
+                if (introSub) introSub.innerText = 'SYSTEM ONLINE • DRIVE SAFE';
+                if (outroTitle) outroTitle.innerText = `GOODBYE, ${clean}`;
+                if (outroSub) outroSub.innerText = 'ENGINE OFF • SYSTEM STANDBY';
+            } else {
+                if (introTitle) introTitle.innerText = 'SYSTEM ONLINE';
+                if (introSub) introSub.innerText = 'DRIVE SAFE';
+                if (outroTitle) outroTitle.innerText = 'ENGINE OFF';
+                if (outroSub) outroSub.innerText = 'SYSTEM STANDBY';
+            }
+        }
+
+        function setUserName(name, persist = true) {
+            userName = (name || '').slice(0, 20);
+            updateGreetingText();
+            if (persist) saveConfig();
+        }
+
+        function resetUserName() {
+            userName = '';
+            const input = document.getElementById('user-name-input');
+            if (input) input.value = '';
+            updateGreetingText();
+            saveConfig();
         }
 
         function loadConfig() {
@@ -354,6 +405,11 @@
                 const cfg = JSON.parse(raw);
                 if (cfg.opt) selectOpt(cfg.opt, false);
                 if (cfg.unit) setUnit(cfg.unit, false);
+                if (typeof cfg.userName === 'string') {
+                    userName = cfg.userName;
+                    const nameInput = document.getElementById('user-name-input');
+                    if (nameInput) nameInput.value = userName;
+                }
                 if (typeof cfg.scale === 'number') {
                     holoScale = Math.min(1.6, Math.max(0.5, cfg.scale));
                     const slider = document.getElementById('holo-scale-slider');
@@ -364,6 +420,7 @@
                 if (typeof cfg.y === 'number') holoY = cfg.y;
                 applyHoloTransform();
             } catch (e) {}
+            updateGreetingText();
         }
 
         function clearEngineTimers() {
